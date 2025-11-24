@@ -1,0 +1,195 @@
+// ==========================================
+// PROYECTO: SmartHomeHub - MongoDB
+// Autor: Jose Ricardo Flórez C.
+// BD: SmartHomeHub
+// ==========================================
+
+// ===============================
+// 1. Seleccionar/Borrar BD
+// ===============================
+use SmartHomeHub;
+db.dropDatabase();
+
+// ===============================
+// 2. Crear colecciones
+// ===============================
+db.createCollection("usuarios");
+db.createCollection("dispositivos");
+db.createCollection("lecturas");
+
+// ===============================
+// 3. Insertar Usuarios (10)
+// ===============================
+db.usuarios.insertMany([
+  { usuario_id: "U001", nombre: "Carlos Pérez", email: "carlos@example.com", telefono: "3001112222", fecha_registro: new Date() },
+  { usuario_id: "U002", nombre: "Ana Gómez", email: "ana@example.com", telefono: "3012223333", fecha_registro: new Date() },
+  { usuario_id: "U003", nombre: "Luis Martínez", email: "luis@example.com", telefono: "3023334444", fecha_registro: new Date() },
+  { usuario_id: "U004", nombre: "María Rodríguez", email: "maria@example.com", telefono: "3034445555", fecha_registro: new Date() },
+  { usuario_id: "U005", nombre: "Jorge Sánchez", email: "jorge@example.com", telefono: "3045556666", fecha_registro: new Date() },
+  { usuario_id: "U006", nombre: "Paula Torres", email: "paula@example.com", telefono: "3056667777", fecha_registro: new Date() },
+  { usuario_id: "U007", nombre: "Andrés Castro", email: "andres@example.com", telefono: "3067778888", fecha_registro: new Date() },
+  { usuario_id: "U008", nombre: "Diana Ruiz", email: "diana@example.com", telefono: "3078889999", fecha_registro: new Date() },
+  { usuario_id: "U009", nombre: "Mateo Herrera", email: "mateo@example.com", telefono: "3089990000", fecha_registro: new Date() },
+  { usuario_id: "U010", nombre: "Laura Gil", email: "laura@example.com", telefono: "3090001111", fecha_registro: new Date() }
+]);
+
+// ===============================
+// 4. Insertar Dispositivos (20)
+// ===============================
+let dispositivos = [];
+let tipos = ["sensor_temperatura", "sensor_humedad", "enchufe_inteligente", "camara_seguridad"];
+let marcas = ["SmartTech", "HomePlus", "IoTPro", "SafeHome"];
+let ubicaciones = ["Sala", "Cocina", "Habitación", "Baño", "Patio"];
+
+for (let i = 1; i <= 20; i++) {
+  dispositivos.push({
+    dispositivo_id: "D" + i.toString().padStart(3, "0"),
+    usuario_id: "U" + ((i % 10) + 1).toString().padStart(3, "0"),
+    tipo: tipos[i % tipos.length],
+    marca: marcas[i % marcas.length],
+    ubicacion: ubicaciones[i % ubicaciones.length],
+    fecha_instalacion: new Date(),
+    estado: "activo"
+  });
+}
+
+db.dispositivos.insertMany(dispositivos);
+
+// ===============================
+// 5. Insertar Lecturas (100)
+// ===============================
+let lecturas = [];
+let tiposLecturas = ["temperatura", "humedad", "consumo"];
+
+for (let i = 1; i <= 100; i++) {
+  let tipo = tiposLecturas[i % tiposLecturas.length];
+
+  lecturas.push({
+    lectura_id: "L" + i.toString().padStart(4, "0"),
+    dispositivo_id: "D" + ((i % 20) + 1).toString().padStart(3, "0"),
+    tipo_dato: tipo,
+    valor: tipo === "temperatura" ? (20 + Math.random() * 15) : 
+           tipo === "humedad" ? (40 + Math.random() * 40) : 
+           (100 + Math.random() * 200),
+    unidad: tipo === "temperatura" ? "°C" : tipo === "humedad" ? "%" : "W",
+    fecha: new Date(Date.now() - Math.random() * 100000000),
+    alerta: Math.random() > 0.85
+  });
+}
+
+db.lecturas.insertMany(lecturas);
+
+// ===============================
+// 6. CONSULTAS BÁSICAS (CRUD)
+// ===============================
+
+// INSERT
+db.dispositivos.insertOne({
+  dispositivo_id: "D021",
+  usuario_id: "U005",
+  tipo: "camara_seguridad",
+  marca: "SafeHome",
+  ubicacion: "Entrada",
+  fecha_instalacion: new Date(),
+  estado: "activo"
+});
+
+// READ
+db.usuarios.find().limit(5);
+db.dispositivos.find({ usuario_id: "U005" });
+
+// UPDATE
+db.dispositivos.updateOne(
+  { dispositivo_id: "D010" },
+  { $set: { estado: "inactivo" } }
+);
+
+// DELETE
+db.lecturas.deleteOne({ lectura_id: "L0001" });
+
+// ===============================
+// 7. CONSULTAS CON FILTROS
+// ===============================
+
+// Temperatura mayor a 28°C
+db.lecturas.find({
+  tipo_dato: "temperatura",
+  valor: { $gt: 28 }
+});
+
+// Dispositivos activos en la Sala
+db.dispositivos.find({
+  ubicacion: "Sala",
+  estado: "activo"
+});
+
+// Lecturas de un día
+db.lecturas.find({
+  fecha: {
+    $gte: ISODate("2025-11-05T00:00:00Z"),
+    $lt: ISODate("2025-11-06T00:00:00Z")
+  }
+});
+
+// OR: temperatura alta o consumo alto
+db.lecturas.find({
+  $or: [
+    { tipo_dato: "temperatura", valor: { $gt: 28 } },
+    { tipo_dato: "consumo", valor: { $gt: 180 } }
+  ]
+});
+
+// ===============================
+// 8. CONSULTAS DE AGREGACIÓN
+// ===============================
+
+// Promedio de temperatura por dispositivo
+db.lecturas.aggregate([
+  { $match: { tipo_dato: "temperatura" } },
+  { $group: {
+      _id: "$dispositivo_id",
+      promedio: { $avg: "$valor" },
+      max: { $max: "$valor" },
+      min: { $min: "$valor" }
+  }}
+]);
+
+// Consumo total por usuario
+db.lecturas.aggregate([
+  { $match: { tipo_dato: "consumo" } },
+  { $lookup: {
+      from: "dispositivos",
+      localField: "dispositivo_id",
+      foreignField: "dispositivo_id",
+      as: "dispositivo"
+  }},
+  { $unwind: "$dispositivo" },
+  { $group: {
+      _id: "$dispositivo.usuario_id",
+      total_consumo: { $sum: "$valor" },
+      lecturas: { $sum: 1 }
+  }},
+  { $sort: { total_consumo: -1 } }
+]);
+
+// Total de alertas por tipo de lectura
+db.lecturas.aggregate([
+  { $match: { alerta: true } },
+  { $group: {
+      _id: "$tipo_dato",
+      total_alertas: { $sum: 1 }
+  }}
+]);
+
+// Resumen general de lecturas
+db.lecturas.aggregate([
+  { $group: {
+      _id: "$tipo_dato",
+      total_registros: { $sum: 1 },
+      promedio_valor: { $avg: "$valor" }
+  }}
+]);
+
+// ===============================
+// FIN DEL SCRIPT SmartHomeHub
+// ===============================
